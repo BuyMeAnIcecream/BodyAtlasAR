@@ -1,0 +1,16 @@
+{
+  "name": "body-atlas-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "models": "gltf-transform meshopt models/head.glb models/head.glb",
+    "build": "esbuild main.js --bundle --minify --format=esm --legal-comments=eof --outfile=app.js"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

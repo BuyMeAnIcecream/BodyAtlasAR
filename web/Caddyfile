@@ -1,0 +1,16 @@
+# The Body Atlas page. Railway takes care of HTTPS and sends plain HTTP to $PORT.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:{$PORT:8080} {
+	root * /srv
+	encode zstd gzip
+	header Cache-Control "no-cache"
+	# iPhones only open the AR viewer for this file type
+	@usdz path *.usdz
+	header @usdz Content-Type "model/vnd.usdz+zip"
+	file_server
+}
