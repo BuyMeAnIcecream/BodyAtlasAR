@@ -1,6 +1,6 @@
 """Pack skin.ply, brain.ply and tumor.ply for the page.
 
-    pip install trimesh usd-core fast-simplification pillow
+    pip install trimesh usd-core pillow
     python pack_models.py out/ ../models/
 
 Writes head.glb (raw; `npm run models` squeezes it) for the browser and
@@ -13,16 +13,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-import fast_simplification
 import numpy as np
 import trimesh
 from PIL import Image, ImageDraw, ImageFont
 from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdShade, UsdUtils, Vt
 
-# base colour (linear), roughness, triangles in the iPhone file
-LOOK = {"skin": ((.46, .28, .20), .62, 50000),
-        "brain": ((.56, .30, .27), .5, 110000),
-        "tumor": ((.85, .22, .02), .4, 8000)}
+# base colour (linear), roughness
+LOOK = {"skin": ((.46, .28, .20), .62),
+        "brain": ((.56, .30, .27), .5),
+        "tumor": ((.85, .22, .02), .4)}
 CLEAR = {"skin": .28, "brain": .3}  # how solid the see-through copies are
 FONT = "/System/Library/Fonts/Helvetica.ttc"
 
@@ -40,13 +39,13 @@ def groove_shade(m):
         blur = total / count
         if i in (5, 15, 40):
             sunk += np.einsum("ij,ij->i", blur - m.vertices, m.vertex_normals)
-    return 1 - .8 * np.clip(sunk / np.percentile(sunk, 97), 0, 1) ** .8
+    return 1 - .86 * np.clip(sunk / np.percentile(sunk, 92), 0, 1) ** .9
 
 
 def glb(meshes, path):
     scene = trimesh.Scene()
     for name, m in meshes.items():
-        colour, rough, _ = LOOK[name]
+        colour, rough = LOOK[name]
         m = m.copy()
         shade = groove_shade(m) if name == "brain" else None
         m.visual = trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(
@@ -103,7 +102,20 @@ def behavior(stage, scope, name, tapped, show, hide, seconds=.4):
     prim.CreateRelationship("actions").SetTargets([both.GetPath()])
 
 
-def material(stage, path, colour, rough, opacity=1.0, picture=None):
+def picture_node(mat, name, file, st, space):
+    tex = UsdShade.Shader.Define(mat.GetPrim().GetStage(), mat.GetPath().AppendChild(name))
+    tex.CreateIdAttr("UsdUVTexture")
+    tex.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(file)
+    tex.CreateInput("sourceColorSpace", Sdf.ValueTypeNames.Token).Set(space)
+    tex.CreateInput("st", Sdf.ValueTypeNames.Float2).ConnectToSource(st)
+    for edge in ("wrapS", "wrapT"):
+        tex.CreateInput(edge, Sdf.ValueTypeNames.Token).Set("clamp")
+    return tex
+
+
+def material(stage, path, colour, rough, opacity=1.0, picture=None, folds=None):
+    """`picture` glows by itself, so words read the same in any room. `folds` is
+    a pair of strips for the brain: its colour, and how much light gets in."""
     F, C = Sdf.ValueTypeNames.Float, Sdf.ValueTypeNames.Color3f
     mat = UsdShade.Material.Define(stage, path)
     shader = UsdShade.Shader.Define(stage, mat.GetPath().AppendChild("Surface"))
@@ -113,17 +125,18 @@ def material(stage, path, colour, rough, opacity=1.0, picture=None):
     shader.CreateInput("metallic", F).Set(0.0)
     if opacity < 1:
         shader.CreateInput("opacity", F).Set(opacity)
-    if picture:  # glows by itself, so the words read the same in any room
+    if picture or folds:
         st = UsdShade.Shader.Define(stage, mat.GetPath().AppendChild("St"))
         st.CreateIdAttr("UsdPrimvarReader_float2")
         st.CreateInput("varname", Sdf.ValueTypeNames.String).Set("st")
-        out = st.CreateOutput("result", Sdf.ValueTypeNames.Float2)
-        tex = UsdShade.Shader.Define(stage, mat.GetPath().AppendChild("Picture"))
-        tex.CreateIdAttr("UsdUVTexture")
-        tex.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(picture)
-        tex.CreateInput("sourceColorSpace", Sdf.ValueTypeNames.Token).Set("sRGB")
-        tex.CreateInput("st", Sdf.ValueTypeNames.Float2).ConnectToSource(out)
-        shader.CreateInput("emissiveColor", C).ConnectToSource(tex.CreateOutput("rgb", Sdf.ValueTypeNames.Float3))
+        st = st.CreateOutput("result", Sdf.ValueTypeNames.Float2)
+        rgb = lambda tex: tex.CreateOutput("rgb", Sdf.ValueTypeNames.Float3)
+    if picture:
+        shader.CreateInput("emissiveColor", C).ConnectToSource(rgb(picture_node(mat, "Picture", picture, st, "sRGB")))
+    if folds:
+        shader.CreateInput("diffuseColor", C).ConnectToSource(rgb(picture_node(mat, "Colour", folds[0], st, "sRGB")))
+        shader.CreateInput("occlusion", F).ConnectToSource(
+            picture_node(mat, "Light", folds[1], st, "raw").CreateOutput("r", F))
     mat.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
     return mat
 
@@ -170,6 +183,20 @@ def words(text, w, h, path, button):
     img.save(path)
 
 
+def strips(colour, folder, steps=256):
+    """Apple's viewer ignores colours stored on the points, so the brain's fold
+    shading goes in as two thin pictures running from dark to full: one of the
+    colour and one of how much of the room's light gets in. Each point's shade
+    is how far along them it reads."""
+    shade = np.linspace(0, 1, steps)[:, None]
+    c = shade * np.array(colour)
+    srgb = np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+    files = os.path.join(folder, "BrainColour.png"), os.path.join(folder, "BrainLight.png")
+    Image.fromarray(np.uint8(np.tile(srgb * 255 + .5, (4, 1, 1)))).save(files[0])
+    Image.fromarray(np.uint8(np.tile(shade * 255 + .5, (4, 1, 3)))).save(files[1])
+    return files
+
+
 def usdz(meshes, path):
     with tempfile.TemporaryDirectory() as tmp:
         layer = os.path.join(tmp, "head.usdc")
@@ -189,17 +216,18 @@ def usdz(meshes, path):
         at = scene.GetPath().AppendChild
         parts = {}
         for name, m in meshes.items():
-            colour, rough, faces = LOOK[name]
-            v, f = np.asarray(m.vertices, np.float32), np.asarray(m.faces, np.int32)
-            if len(f) > faces:
-                v, f = fast_simplification.simplify(v, f, target_count=faces, agg=4)
-            n = trimesh.Trimesh(v, f, process=False).vertex_normals
+            colour, rough = LOOK[name]
+            v, f, n, uv, folds = m.vertices, m.faces, m.vertex_normals, None, None
+            if name == "brain":
+                folds = strips(colour, tmp)
+                # stay half a step inside the strips' ends
+                uv = np.c_[.5 / 256 + groove_shade(m) * (255 / 256), np.full(len(v), .5)]
             # the see-through copy shares its shape with the solid one inside the file
             for look, opacity in {"Solid": 1.0, **({"Clear": CLEAR[name]} if name in CLEAR else {})}.items():
                 part = f"{name.capitalize()}{look}"
                 UsdGeom.Xform.Define(stage, at(part))
-                mat = material(stage, f"/Root/Materials/{part}", colour, rough, opacity)
-                mesh(stage, at(part).AppendChild("Mesh"), v, f, n, mat)
+                mat = material(stage, f"/Root/Materials/{part}", colour, rough, opacity, folds=folds)
+                mesh(stage, at(part).AppendChild("Mesh"), v, f, n, mat, uv)
                 parts[part] = at(part)
 
         # A small board in front of the face, leaning back so it reads from above.

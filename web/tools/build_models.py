@@ -72,9 +72,21 @@ def find_tumor(a):
     return nd.binary_fill_holes(labels == counts.argmax())
 
 
-def to_mesh(field, level, faces, smooth):
-    v, f, _, _ = marching_cubes(np.pad(field.astype(np.float32), 3), level)
-    v = (v - 3) * SPACING / 1000
+def ramp(x, low, high):
+    return np.clip((x - low) / (high - low), 0, 1)
+
+
+def to_mesh(field, level, faces, smooth, soften=0):
+    """The surface where `field` crosses `level`. With `soften`, the field is
+    first redrawn twice as fine and blurred by that many of the finer steps."""
+    field = np.pad(field.astype(np.float32), 3)
+    cell = 1.0
+    if soften:
+        coarse = np.array(field.shape)
+        field = nd.gaussian_filter(nd.zoom(field, 2, order=1), soften)
+        cell = (coarse - 1) / (np.array(field.shape) - 1)
+    v, f, _, _ = marching_cubes(field, level)
+    v = (v * cell - 3) * SPACING / 1000
     m = trimesh.Trimesh(np.c_[v[:, 2], v[:, 0], -v[:, 1]], f)
     m = max(m.split(only_watertight=False), key=lambda part: len(part.faces))
     if m.volume < 0:
@@ -120,15 +132,25 @@ def build_brain(a, head, tumor):
         even = a / np.maximum(level, .4)
     brain = largest(nd.binary_opening(brain, ball(4)))
 
-    # Follow the edge between grey matter and fluid, so the folds show.
+    # Grey matter and the fluid around it are too close in brightness for one
+    # threshold to trace the folds: they come out as rows of pits. So look for
+    # their shape as well. A fold is a thin dark sheet, and the dye-filled
+    # vessels that lie in the folds count as fold too.
     s = nd.gaussian_filter(even, .6)
+    depth = nd.distance_transform_edt(np.pad(brain, 1))[1:-1, 1:-1, 1:-1]
+    shell = depth < 10  # folds are followed 9 mm in; deeper is solid
     f = np.minimum(s, 1.3)
-    shell = ~nd.binary_erosion(brain, ball(4))
-    f[nd.binary_dilation((s > 1.55) & shell, ball(1)) & (s > 1.25) & shell] = .55  # vessels and lining
-    f = nd.gaussian_filter(f, .5)
-    f = np.minimum(f, 1.48 * nd.gaussian_filter(brain.astype(np.float32), .8))
-    f = np.where(nd.binary_dilation(tumor, ball(1)), 1.2, f)
-    return to_mesh(f, .76, 160000, 10)
+    f[nd.binary_dilation((s > 1.54) & shell, ball(1)) & (s > 1.27) & shell] = .5
+    fold = nd.grey_closing(f, footprint=ball(2)) - f
+    solid = ramp(f, .62, .86) * (1 - ramp(fold, .08, .25))
+    solid = np.minimum(solid, ramp(nd.gaussian_filter(brain.astype(np.float32), .8), .3, .6))
+    solid = np.where(nd.binary_dilation(tumor, ball(1)) | ~shell, 1, solid).astype(np.float32)
+    # A dent too small to be a fold is noise.
+    dents, _ = nd.label((solid < .5) & nd.binary_erosion(brain, ball(1)))
+    small = np.bincount(dents.ravel()) < 200
+    small[0] = False
+    solid[small[dents]] = 1
+    return to_mesh(solid, .5, 160000, 10, soften=2.4)
 
 
 def build_tumor(tumor):
