@@ -65,6 +65,7 @@ function makeLayer(mesh, order) {
 }
 
 let dirty = true;
+let fitted = 0;
 function resize() {
   if (renderer.xr.isPresenting) return;
   const w = innerWidth, h = innerHeight;
@@ -79,7 +80,10 @@ function resize() {
   controls.maxDistance = Math.max(1.6, distance * 1.4);
   const from = camera.position.clone().sub(controls.target);
   if (from.lengthSq() < 1e-6) from.set(0.62, 0.14, 0.8);
-  camera.position.copy(controls.target).add(from.setLength(distance));
+  // Refit to the new window, but keep however far the visitor has zoomed.
+  const zoom = fitted ? from.length() / fitted : 1;
+  fitted = distance;
+  camera.position.copy(controls.target).add(from.setLength(distance * zoom));
   camera.updateProjectionMatrix();
   dirty = true;
 }
@@ -174,12 +178,18 @@ async function enterAR() {
 // Touching the sliders shouldn't also move the head.
 $('panel').addEventListener('beforexrselect', (e) => e.preventDefault());
 $('leave').addEventListener('click', () => renderer.xr.getSession()?.end());
-$('android').addEventListener('click', () => enterAR().catch(() => {
-  renderer.xr.getSession()?.end();
-  leaveAR();
-  status.textContent = "AR didn't start on this phone.";
-  status.hidden = false;
-}));
+// A second tap while AR is starting would fail and take the first start down with it.
+let starting = false;
+$('android').addEventListener('click', () => {
+  if (starting || renderer.xr.isPresenting) return;
+  starting = true;
+  enterAR().catch(() => {
+    renderer.xr.getSession()?.end();
+    leaveAR();
+    status.textContent = "AR didn't start on this phone.";
+    status.hidden = false;
+  }).finally(() => { starting = false; });
+});
 
 (async () => {
   const iphone = document.createElement('a').relList.supports('ar');
