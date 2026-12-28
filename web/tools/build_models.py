@@ -4,8 +4,8 @@
     python build_models.py MRBrainTumor1.nrrd out/
 
 Writes skin.ply, brain.ply and tumor.ply: life size, in metres, y up, face
-towards +z, standing on y = 0. The boundaries come from brightness alone and
-were checked by eye, not by a doctor.
+towards +z, standing on y = 0. The boundaries come from brightness, and for
+the brain's folds from their shape too. They were checked by eye, not by a doctor.
 """
 import sys
 from concurrent.futures import ProcessPoolExecutor
