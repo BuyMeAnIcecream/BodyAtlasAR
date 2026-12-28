@@ -186,7 +186,11 @@ $('android').addEventListener('click', () => enterAR().catch(() => {
   const webxr = !iphone && await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false);
   $('ios').hidden = $('ios-hint').hidden = !iphone;
   $('android').hidden = !webxr;
-  $('desk-hint').hidden = iphone || !!webxr;
+  $('no-ar-hint').hidden = iphone || !!webxr;
+  // Other iPhone browsers don't offer Apple's AR viewer. iPads call themselves Macs, but have a touch screen.
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (apple) $('no-ar-hint').textContent = 'To see it in your room, open this page in Safari.';
+  else if (/Android/.test(navigator.userAgent)) $('no-ar-hint').textContent = 'To see it in your room, open this page in Chrome on a phone with AR.';
   resize();
 })();
 
