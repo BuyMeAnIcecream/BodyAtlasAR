@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Body Atlas</title>
+<meta name="description" content="A brain MRI turned into a 3D model. Fade the skin and the brain to find the tumor, or see it in your room.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #15171a; color: #eceae6; font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  header { position: fixed; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 16px) 20px 0; pointer-events: none; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header p { margin: 2px 0 0; color: #b6b2ab; }
+  #ui { position: fixed; z-index: 1; left: 0; right: 0; bottom: 0; }
+  #panel { max-width: 460px; margin: 0 auto; padding: 0 20px calc(env(safe-area-inset-bottom) + 14px); }
+  label { display: grid; grid-template-columns: 76px 1fr; align-items: center; min-height: 44px; }
+  input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: #e2a45c; }
+  body:not(.in-ar) .only-ar { display: none !important; }
+  .in-ar .not-ar { display: none !important; }
+  .in-ar #panel { background: rgba(21, 23, 26, .72); border-radius: 16px 16px 0 0; padding-top: 8px; }
+  .button { display: block; width: 100%; min-height: 48px; margin: 8px 0; padding: 12px; border: 0; border-radius: 10px; background: #e2a45c; color: #1b1205; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+  .button img { display: none; }
+  .button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .hint { margin: 4px 0; color: #b6b2ab; font-size: 14px; text-align: center; }
+  small { display: block; margin-top: 8px; color: #96928b; font-size: 12px; text-align: center; }
+  small a { color: inherit; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D model of a head. Drag to turn it."></canvas>
+<div id="ui">
+  <header>
+    <h1 class="not-ar">Body Atlas</h1>
+    <p class="not-ar">Fade the skin, then the brain, to find the tumor.</p>
+    <p class="only-ar" id="place">Move your phone slowly over a table or the floor, then tap to place.</p>
+  </header>
+  <div id="panel">
+    <label>Skin <input id="skin" type="range" min="0" max="100" value="35"></label>
+    <label>Brain <input id="brain" type="range" min="0" max="100" value="100"></label>
+    <label class="only-ar">Turn <input id="turn" type="range" min="-180" max="180" value="0"></label>
+    <label class="only-ar">Size <input id="size" type="range" min="50" max="400" value="100"></label>
+    <div class="not-ar">
+      <a id="ios" class="button" rel="ar" href="models/head.usdz" hidden><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="">See it in your room</a>
+      <p id="ios-hint" class="hint" hidden>In your room, tap the skin and it fades, then tap the brain.</p>
+      <button id="android" class="button" hidden>See it in your room</button>
+      <p id="desk-hint" class="hint" hidden>Open this page on a phone to see it in your room.</p>
+      <p id="status" class="hint" role="status">Loading…</p>
+      <small>Made from <a href="https://github.com/BuyMeAnIcecream/BodyAtlasAR">3D Slicer's sample brain MRI</a>. The edges are approximate; not for medical use.</small>
+    </div>
+    <button id="leave" class="button only-ar">Back to the page</button>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
