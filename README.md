@@ -28,7 +28,7 @@ You need Unreal Engine 4.25. Open `BodyAtlasAR.uproject`; there is no C++ to bui
 [`web/`](web) is the same idea without Unreal: a page with the head in 3D that you open in a browser, with no app to install.
 
 - On any device: turn the head, fade the skin and the brain
-- On an iPhone: "See it in your room" opens Apple's AR viewer. Tap the skin and it fades, tap the brain and it fades, tap the tumor and both come back
+- On an iPhone: "See it in your room" opens Apple's AR viewer. Buttons in front of the head make the skin and brain solid, see-through or off. Tapping the head works too, and tapping the tumor brings both back
 - On an Android phone with ARCore: AR in Chrome, with sliders for skin, brain, turn and size
 
 Its models are new. A script rebuilds them from the scan by brightness, so they won't match my hand-marked ones exactly. The scan stops at the top of the head, so the last centimeter there is rounded off by the script.
