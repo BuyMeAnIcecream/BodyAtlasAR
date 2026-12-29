@@ -4,6 +4,13 @@ A brain scan turned into a 3D model that you place in your room with AR. Fade ou
 
 I made it in December 2020. [Watch the video on LinkedIn](https://lnkd.in/p/g97JYWZu).
 
+<p>
+  <img src="docs/ar-brain.jpg" width="49%" alt="A brain model standing on a wooden table in a room, seen through a phone's camera">
+  <img src="docs/ar-tumor.jpg" width="49%" alt="The same brain made see-through, with the tumor showing inside it">
+</p>
+
+The [web version](#the-web-version) on an iPhone: the brain solid, then see-through with the tumor showing.
+
 ## What it does
 
 - Finds a surface with the phone's camera and places the head on it
